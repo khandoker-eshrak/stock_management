@@ -2,7 +2,7 @@
 class AppConstants {
   static const String appName = "Papry's Kitchen";
   static const String appSubtitle = 'Fair Stock & Profit Manager';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.1';
 
   static const List<String> defaultCategories = [
     'Cake',

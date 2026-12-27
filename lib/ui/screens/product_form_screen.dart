@@ -342,7 +342,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(
                 labelText: 'Product Name *',
-                hintText: 'e.g. Chicken Momo (6 pcs)',
+                hintText: 'e.g. Chocolate Cake / Mango Achar',
               ),
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Enter a product name' : null,

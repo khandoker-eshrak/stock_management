@@ -4,8 +4,6 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../data/repositories/kitchen_repository.dart';
-import '../../data/services/prefs_service.dart';
-import '../../data/sync/supabase_sync_service.dart';
 import '../widgets/brand_mark.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -20,29 +18,15 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _nameCtrl = TextEditingController(text: 'Papry');
   final _workspaceCtrl = TextEditingController(text: AppConstants.appName);
-  final _urlCtrl = TextEditingController();
-  final _anonCtrl = TextEditingController();
-  final _joinCodeCtrl = TextEditingController();
 
-  bool _joinMode = false;
-  bool _loadDemo = true;
+  bool _loadDemo = false;
   bool _busy = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _urlCtrl.text = PrefsService.envSupabaseUrl;
-    _anonCtrl.text = PrefsService.envSupabaseAnonKey;
-  }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _workspaceCtrl.dispose();
-    _urlCtrl.dispose();
-    _anonCtrl.dispose();
-    _joinCodeCtrl.dispose();
     super.dispose();
   }
 
@@ -66,34 +50,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  Future<void> _submitJoinTeam() async {
-    if (_urlCtrl.text.trim().isEmpty ||
-        _anonCtrl.text.trim().isEmpty ||
-        _joinCodeCtrl.text.trim().isEmpty) {
-      setState(() => _error = 'Enter Supabase URL, Anon Key, and Team Join Code.');
-      return;
-    }
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final sync = context.read<SupabaseSyncService>();
-      await sync.connectAndJoinWorkspace(
-        url: _urlCtrl.text,
-        anonKey: _anonCtrl.text,
-        joinCode: _joinCodeCtrl.text,
-        displayName: _nameCtrl.text,
-      );
-      if (mounted) widget.onFinished();
-    } catch (e) {
-      setState(() => _error = 'Could not join workspace: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -103,7 +59,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               const Row(
                 children: [
                   BrandMark(size: 52),
@@ -121,7 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                         ),
                         Text(
-                          AppConstants.appSubtitle,
+                          'Offline Stock & Sales Tracker',
                           style: TextStyle(
                             fontSize: 14,
                             color: AppTheme.textSecondary,
@@ -132,115 +88,115 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(
-                    value: false,
-                    icon: Icon(Icons.storefront_rounded),
-                    label: Text('New Stall / Owner'),
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    icon: Icon(Icons.groups_rounded),
-                    label: Text('Join Team'),
-                  ),
-                ],
-                selected: {_joinMode},
-                onSelectionChanged: (sel) => setState(() {
-                  _joinMode = sel.first;
-                  _error = null;
-                }),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const Text(
+                        'Quick Local Setup',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'All data stays privately on this device. No internet or account required.',
+                        style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                      ),
+                      const SizedBox(height: 16),
                       TextField(
                         controller: _nameCtrl,
                         textCapitalization: TextCapitalization.words,
                         decoration: const InputDecoration(
                           labelText: 'Your Name',
-                          hintText: 'e.g. Papry / Rifat',
+                          hintText: 'e.g. Papry',
                           prefixIcon: Icon(Icons.person_outline_rounded),
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (!_joinMode) ...[
-                        TextField(
-                          controller: _workspaceCtrl,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Kitchen / Fair Stall Name',
-                            prefixIcon: Icon(Icons.store_outlined),
-                          ),
+                      TextField(
+                        controller: _workspaceCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          labelText: 'Business / Stall Name',
+                          prefixIcon: Icon(Icons.store_outlined),
                         ),
-                        const SizedBox(height: 10),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                            'Load 6 sample fair products',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                          ),
-                          subtitle: const Text(
-                            'Try out Momo, Tehari, Brownie & Pickle right away. You can edit or delete them anytime.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _loadDemo,
-                          onChanged: (v) => setState(() => _loadDemo = v),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceMuted,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primarySoft.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.wifi_off_rounded, size: 18, color: AppTheme.primaryDark),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Works 100% offline immediately. Connect Supabase Cloud Sync anytime in Settings to sync live with your team.',
-                                  style: TextStyle(fontSize: 12, color: AppTheme.textPrimary),
-                                ),
+                        child: const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Starter Categories',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPrimary,
                               ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                Chip(label: Text('Cake')),
+                                Chip(label: Text('Achar')),
+                                Chip(label: Text('Fried Items')),
+                              ],
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'You can add, edit, or delete categories anytime in Settings.',
+                              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                            ),
+                          ],
                         ),
-                      ] else ...[
-                        TextField(
-                          controller: _joinCodeCtrl,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(
-                            labelText: '6-Character Team Join Code',
-                            hintText: 'e.g. PK8X2M',
-                            prefixIcon: Icon(Icons.key_rounded),
-                          ),
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Load sample Cake, Achar & Fried Items',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                         ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _urlCtrl,
-                          keyboardType: TextInputType.url,
-                          decoration: const InputDecoration(
-                            labelText: 'Supabase Project URL',
-                            hintText: 'https://xxxx.supabase.co',
-                            prefixIcon: Icon(Icons.link_rounded),
-                          ),
+                        subtitle: const Text(
+                          'Optional demo items so you can preview the dashboard right away.',
+                          style: TextStyle(fontSize: 12),
                         ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _anonCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Supabase Anon Key',
-                            prefixIcon: Icon(Icons.vpn_key_outlined),
-                          ),
+                        value: _loadDemo,
+                        onChanged: (v) => setState(() => _loadDemo = v),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primarySoft.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                      ],
+                        child: const Row(
+                          children: [
+                            Icon(Icons.offline_pin_rounded, size: 18, color: AppTheme.primaryDark),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '100% offline single-device mode. Input stock & sales anytime and view live profit on the Dashboard.',
+                                style: TextStyle(fontSize: 12, color: AppTheme.textPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       if (_error != null) ...[
                         const SizedBox(height: 12),
                         Container(
@@ -257,9 +213,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ],
                       const SizedBox(height: 18),
                       FilledButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : (_joinMode ? _submitJoinTeam : _submitLocal),
+                        onPressed: _busy ? null : _submitLocal,
                         icon: _busy
                             ? const SizedBox(
                                 width: 18,
@@ -269,14 +223,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : Icon(_joinMode
-                                ? Icons.sync_rounded
-                                : Icons.arrow_forward_rounded),
-                        label: Text(
-                          _joinMode
-                              ? 'Connect & Join Team'
-                              : "Start Papry's Kitchen",
-                        ),
+                            : const Icon(Icons.arrow_forward_rounded),
+                        label: const Text("Start Papry's Kitchen"),
                       ),
                     ],
                   ),
@@ -284,7 +232,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Currency: Bangladeshi Taka (৳ BDT) · Offline-first ledger',
+                'Currency: Bangladeshi Taka (৳ BDT) · Offline local storage',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
               ),

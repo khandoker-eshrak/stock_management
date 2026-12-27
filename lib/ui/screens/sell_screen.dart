@@ -94,6 +94,124 @@ class _SellScreenState extends State<SellScreen> {
       );
   }
 
+  Future<void> _openBatchSaleDialog(ProductWithStats item) async {
+    final prod = item.product;
+    final qtyCtrl = TextEditingController(text: '1');
+    final discountCtrl = TextEditingController(text: '0');
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+          final discount = MoneyFormat.parseToPaisa(discountCtrl.text) ?? 0;
+          final subtotal = prod.sellingPricePaisa * (qty > 0 ? qty : 0);
+          final netTotal = (subtotal - discount).clamp(0, subtotal);
+
+          return AlertDialog(
+            title: Text('Sell: ${prod.name}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Unit price: ${MoneyFormat.formatBdt(prod.sellingPricePaisa)} · Available: ${prod.cachedStock} ${prod.unitLabel}',
+                    style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: qtyCtrl,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Quantity Sold (${prod.unitLabel}) *',
+                      hintText: 'e.g. 5',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: discountCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Discount (৳, optional)',
+                      hintText: '0',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.profitSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Sale Total',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          MoneyFormat.formatBdt(netTotal),
+                          style: AppTheme.tabularNumber.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.profit,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: qty > 0 ? () => Navigator.pop(ctx, true) : null,
+                child: const Text('Record Sale'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (ok != true || !mounted) return;
+    final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+    if (qty <= 0) return;
+    final discountPaisa = MoneyFormat.parseToPaisa(discountCtrl.text) ?? 0;
+    final repo = context.read<KitchenRepository>();
+    final saleResult = await repo.recordSale(
+      lines: [CartLine(product: prod, quantity: qty)],
+      discountPaisa: discountPaisa,
+      note: 'Batch sale ($qty ${prod.unitLabel})',
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          content: Text(
+            'Sold $qty × ${prod.name} · ${MoneyFormat.formatBdt(saleResult.sale.netTotalPaisa)}',
+          ),
+          action: SnackBarAction(
+            label: 'UNDO',
+            textColor: Colors.amberAccent,
+            onPressed: () => repo.voidSale(saleResult.sale.id, reason: 'Batch undo'),
+          ),
+        ),
+      );
+  }
+
   void _decrementCart(String productId) {
     setState(() {
       final existing = _cart[productId];
@@ -370,6 +488,7 @@ class _SellScreenState extends State<SellScreen> {
                     ),
                     child: InkWell(
                       onTap: () => _handleCardTap(item),
+                      onLongPress: () => _openBatchSaleDialog(item),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [

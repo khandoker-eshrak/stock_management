@@ -214,4 +214,81 @@ void main() {
     final report = await repo.getDailyProfitReport(testDay);
     expect(report.netSalesPaisa, 2000);
   });
+
+  test('default categories are Cake, Achar, and Fried Items', () async {
+    final cats = await repo.getCategories();
+    expect(
+      cats.map((c) => c.name).toList(),
+      ['Cake', 'Achar', 'Fried Items'],
+    );
+  });
+
+  test('category rename and delete with product reassignment work cleanly', () async {
+    final cats = await repo.getCategories();
+    final cake = cats.firstWhere((c) => c.name == 'Cake');
+    final achar = cats.firstWhere((c) => c.name == 'Achar');
+
+    await repo.renameCategory(cake.id, 'Cakes');
+    final renamed = await repo.getCategories();
+    expect(renamed.any((c) => c.name == 'Cakes'), isTrue);
+
+    final brownie = await repo.createProduct(
+      ProductDraft(
+        name: 'Fudge Cake',
+        categoryId: cake.id,
+        processingCostPaisa: 6000,
+        sellingPricePaisa: 12000,
+        initialStock: 10,
+      ),
+      businessDate: testDay,
+    );
+
+    // Deleting a used category with reassign moves the product to Achar.
+    await repo.deleteCategoryWithReassign(
+      cake.id,
+      reassignToCategoryId: achar.id,
+    );
+    final afterDelete = await repo.getCategories();
+    expect(afterDelete.any((c) => c.id == cake.id), isFalse);
+
+    final refreshed = await (db.select(db.products)
+          ..where((p) => p.id.equals(brownie.id)))
+        .getSingle();
+    expect(refreshed.categoryId, achar.id);
+  });
+
+  test('reconciliation carries over prior-day stock into openingQty', () async {
+    final jar = await repo.createProduct(
+      const ProductDraft(
+        name: 'Mango Achar',
+        unitLabel: 'jar',
+        processingCostPaisa: 12000,
+        sellingPricePaisa: 25000,
+        initialStock: 10,
+      ),
+      businessDate: '2026-12-25',
+    );
+    await repo.recordSale(
+      lines: [CartLine(product: jar, quantity: 3)],
+      businessDate: '2026-12-25',
+    );
+    // Day 2 starts with 7 carried over from Day 1, restocks +5, sells 2 -> expected 10
+    await repo.adjustStock(
+      product: jar,
+      movementType: MovementType.restock,
+      qtyDelta: 5,
+      businessDate: '2026-12-26',
+    );
+    await repo.recordSale(
+      lines: [CartLine(product: jar, quantity: 2)],
+      businessDate: '2026-12-26',
+    );
+
+    final rows = await repo.getReconciliationRows('2026-12-26');
+    final row = rows.firstWhere((r) => r.product.id == jar.id);
+    expect(row.openingQty, 7);
+    expect(row.restockQty, 5);
+    expect(row.soldQty, 2);
+    expect(row.expectedStock, 10);
+  });
 }

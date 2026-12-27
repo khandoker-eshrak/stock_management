@@ -4,9 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/dates.dart';
 import '../../core/theme.dart';
 import '../../data/services/prefs_service.dart';
-import '../../data/sync/supabase_sync_service.dart';
 import '../widgets/brand_mark.dart';
-import '../widgets/sync_status_pill.dart';
 import 'products_screen.dart';
 import 'profit_screen.dart';
 import 'sell_screen.dart';
@@ -29,17 +27,23 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  void _goToTab(int tabIndex) {
+    setState(() => _index = tabIndex);
+  }
+
   @override
   Widget build(BuildContext context) {
     final prefs = context.read<PrefsService>();
-    final sync = context.watch<SupabaseSyncService>();
     final todayLabel = FairDates.formatPretty(FairDates.businessDate());
 
-    final screens = const [
-      SellScreen(),
-      ProductsScreen(),
-      StockScreen(),
-      ProfitScreen(),
+    final screens = [
+      ProfitScreen(
+        onQuickRecordSale: () => _goToTab(1),
+        onQuickAddStock: () => _goToTab(3),
+      ),
+      const SellScreen(),
+      const ProductsScreen(),
+      const StockScreen(),
     ];
 
     return Scaffold(
@@ -64,7 +68,7 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ),
                   Text(
-                    todayLabel,
+                    '$todayLabel · Offline',
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
@@ -77,12 +81,8 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
-          SyncStatusPill(
-            info: sync.status,
-            onTap: _openSettings,
-          ),
           IconButton(
-            tooltip: 'Settings & Sync',
+            tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
             onPressed: _openSettings,
           ),
@@ -91,8 +91,13 @@ class _HomeShellState extends State<HomeShell> {
       body: IndexedStack(index: _index, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _goToTab,
         destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded),
+            label: 'Dashboard',
+          ),
           NavigationDestination(
             icon: Icon(Icons.point_of_sale_outlined),
             selectedIcon: Icon(Icons.point_of_sale_rounded),
@@ -107,11 +112,6 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.fact_check_outlined),
             selectedIcon: Icon(Icons.fact_check_rounded),
             label: 'Stock',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.trending_up_outlined),
-            selectedIcon: Icon(Icons.trending_up_rounded),
-            label: 'Profit',
           ),
         ],
       ),

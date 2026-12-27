@@ -26,8 +26,7 @@ Future<void> main() async {
     imageStorage: imageStorage,
   );
 
-  // Start offline-first connectivity & Realtime sync listener asynchronously.
-  syncService.start();
+  // Offline-only single-device mode: do not start cloud sync listeners.
 
   runApp(
     MultiProvider(

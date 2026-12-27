@@ -75,12 +75,13 @@ class _RestockAdjustTab extends StatelessWidget {
     final noteCtrl = TextEditingController();
     String type = MovementType.restock;
     bool subtract = false;
+    bool setExact = false;
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
-          title: Text('Adjust: ${product.name}'),
+          title: Text('Update Stock: ${product.name}'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -92,12 +93,16 @@ class _RestockAdjustTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  initialValue: type,
-                  decoration: const InputDecoration(labelText: 'Movement Type'),
+                  initialValue: setExact ? 'SET_EXACT' : type,
+                  decoration: const InputDecoration(labelText: 'Action'),
                   items: const [
                     DropdownMenuItem(
                       value: MovementType.restock,
-                      child: Text('Restock (+)'),
+                      child: Text('Add Stock / Restock (+)'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'SET_EXACT',
+                      child: Text('Set Exact Stock Amount (=)'),
                     ),
                     DropdownMenuItem(
                       value: MovementType.opening,
@@ -111,12 +116,19 @@ class _RestockAdjustTab extends StatelessWidget {
                   onChanged: (v) {
                     if (v == null) return;
                     setState(() {
-                      type = v;
-                      if (v != MovementType.manualAdjust) subtract = false;
+                      if (v == 'SET_EXACT') {
+                        setExact = true;
+                        type = MovementType.manualAdjust;
+                        subtract = false;
+                      } else {
+                        setExact = false;
+                        type = v;
+                        if (v != MovementType.manualAdjust) subtract = false;
+                      }
                     });
                   },
                 ),
-                if (type == MovementType.manualAdjust) ...[
+                if (!setExact && type == MovementType.manualAdjust) ...[
                   const SizedBox(height: 10),
                   SegmentedButton<bool>(
                     segments: const [
@@ -133,7 +145,10 @@ class _RestockAdjustTab extends StatelessWidget {
                   autofocus: true,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: 'Quantity (${product.unitLabel})',
+                    labelText: setExact
+                        ? 'Exact New Stock (${product.unitLabel})'
+                        : 'Quantity (${product.unitLabel})',
+                    hintText: setExact ? '${product.cachedStock}' : 'e.g. 10',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -154,8 +169,9 @@ class _RestockAdjustTab extends StatelessWidget {
             ),
             FilledButton(
               onPressed: () {
-                final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-                if (qty <= 0) return;
+                final qty = int.tryParse(qtyCtrl.text.trim());
+                if (qty == null) return;
+                if (setExact ? qty < 0 : qty <= 0) return;
                 Navigator.pop(ctx, true);
               },
               child: const Text('Save'),
@@ -166,14 +182,23 @@ class _RestockAdjustTab extends StatelessWidget {
     );
 
     if (saved != true || !context.mounted) return;
-    final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-    if (qty <= 0) return;
-    final delta = subtract ? -qty : qty;
+    final qty = int.tryParse(qtyCtrl.text.trim());
+    if (qty == null) return;
+    final int delta;
+    if (setExact) {
+      delta = qty - product.cachedStock;
+      if (delta == 0) return;
+    } else {
+      if (qty <= 0) return;
+      delta = subtract ? -qty : qty;
+    }
     await context.read<KitchenRepository>().adjustStock(
           product: product,
           movementType: type,
           qtyDelta: delta,
-          note: noteCtrl.text,
+          note: noteCtrl.text.trim().isEmpty && setExact
+              ? 'Set exact stock to $qty'
+              : noteCtrl.text,
         );
   }
 

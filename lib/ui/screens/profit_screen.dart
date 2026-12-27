@@ -12,7 +12,14 @@ import '../../data/services/export_service.dart';
 import '../../data/services/prefs_service.dart';
 
 class ProfitScreen extends StatefulWidget {
-  const ProfitScreen({super.key});
+  final VoidCallback? onQuickRecordSale;
+  final VoidCallback? onQuickAddStock;
+
+  const ProfitScreen({
+    super.key,
+    this.onQuickRecordSale,
+    this.onQuickAddStock,
+  });
 
   @override
   State<ProfitScreen> createState() => _ProfitScreenState();
@@ -306,6 +313,87 @@ class _ProfitScreenState extends State<ProfitScreen> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                // Quick Actions for single-device workflow
+                if (widget.onQuickAddStock != null || widget.onQuickRecordSale != null) ...[
+                  Row(
+                    children: [
+                      if (widget.onQuickAddStock != null)
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: widget.onQuickAddStock,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              minimumSize: const Size(48, 44),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            icon: const Icon(Icons.add_box_outlined, size: 18),
+                            label: const Text('Add Stock', style: TextStyle(fontSize: 13)),
+                          ),
+                        ),
+                      if (widget.onQuickAddStock != null && widget.onQuickRecordSale != null)
+                        const SizedBox(width: 8),
+                      if (widget.onQuickRecordSale != null)
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: widget.onQuickRecordSale,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppTheme.profit,
+                              minimumSize: const Size(48, 44),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            icon: const Icon(Icons.point_of_sale_rounded, size: 18),
+                            label: const Text('Record Sale', style: TextStyle(fontSize: 13)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                // 2x2 KPI Summary Grid
+                Row(
+                  children: [
+                    Expanded(
+                      child: _kpiTile(
+                        label: 'Total Sales',
+                        value: MoneyFormat.formatBdt(report.netSalesPaisa),
+                        icon: Icons.payments_outlined,
+                        color: AppTheme.profit,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _kpiTile(
+                        label: 'Stock Value (Cost)',
+                        value: MoneyFormat.formatBdt(report.unsoldStockValuePaisa),
+                        icon: Icons.inventory_2_outlined,
+                        color: AppTheme.primaryDark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _kpiTile(
+                        label: 'Item Cost (COGS)',
+                        value: MoneyFormat.formatBdt(report.cogsPaisa),
+                        icon: Icons.receipt_long_outlined,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _kpiTile(
+                        label: 'Expenses',
+                        value: MoneyFormat.formatBdt(report.expensesPaisa),
+                        icon: Icons.money_off_csred_outlined,
+                        color: report.expensesPaisa > 0 ? AppTheme.danger : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 // Share / Export buttons
@@ -624,6 +712,51 @@ class _ProfitScreenState extends State<ProfitScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _kpiTile({
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 15, color: color),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Text(
+              value,
+              style: AppTheme.tabularNumber.copyWith(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

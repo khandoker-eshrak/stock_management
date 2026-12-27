@@ -313,6 +313,48 @@ class KitchenRepository {
     return true;
   }
 
+  Future<int> categoryUsageCount(String id) async {
+    final countRow = await (db.selectOnly(db.products)
+          ..addColumns([db.products.id.count()])
+          ..where(db.products.categoryId.equals(id) &
+              db.products.isArchived.equals(false)))
+        .getSingle();
+    return countRow.read(db.products.id.count()) ?? 0;
+  }
+
+  /// Deletes a category and moves any active products in it to
+  /// [reassignToCategoryId] (or null = Uncategorized).
+  Future<void> deleteCategoryWithReassign(
+    String id, {
+    String? reassignToCategoryId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    await db.transaction(() async {
+      await (db.update(db.products)..where((p) => p.categoryId.equals(id)))
+          .write(
+        ProductsCompanion(
+          categoryId: Value(reassignToCategoryId),
+          updatedAt: Value(now),
+          syncStatus: Value(_initialSyncStatus),
+        ),
+      );
+      await (db.update(db.categories)..where((c) => c.id.equals(id))).write(
+        CategoriesCompanion(
+          isDeleted: const Value(true),
+          updatedAt: Value(now),
+          syncStatus: Value(_initialSyncStatus),
+        ),
+      );
+      if (prefs.hasSupabaseConfig) {
+        final updated =
+            await (db.select(db.categories)..where((c) => c.id.equals(id)))
+                .getSingle();
+        await _enqueue('categories', id, 'upsert', _categoryPayload(updated));
+      }
+    });
+    onOutboxChanged?.call();
+  }
+
   // ==================== PRODUCTS ====================
 
   Stream<List<ProductWithStats>> watchProductsWithStats({
@@ -663,7 +705,7 @@ class KitchenRepository {
     final moves = await (db.select(db.stockMovements)
           ..where((m) =>
               m.workspaceId.equals(_workspaceId) &
-              m.businessDate.equals(businessDate)))
+              m.businessDate.isSmallerOrEqualValue(businessDate)))
         .get();
 
     final openingMap = <String, int>{};
@@ -672,6 +714,11 @@ class KitchenRepository {
     final otherMap = <String, int>{};
 
     for (final m in moves) {
+      // Carry over all net movements from previous days into today's opening stock.
+      if (m.businessDate.compareTo(businessDate) < 0) {
+        openingMap[m.productId] = (openingMap[m.productId] ?? 0) + m.qtyDelta;
+        continue;
+      }
       switch (m.type) {
         case MovementType.opening:
           openingMap[m.productId] = (openingMap[m.productId] ?? 0) + m.qtyDelta;
@@ -1284,68 +1331,66 @@ class KitchenRepository {
 
     final samples = <ProductDraft>[
       ProductDraft(
-        name: 'Chicken Momo (6 pcs)',
-        categoryId: catId('Snacks'),
-        sku: 'SNK-01',
-        unitLabel: 'box',
-        processingCostPaisa: 8500,
-        sellingPricePaisa: 16000,
-        initialStock: 40,
-        lowStockThreshold: 8,
-        notes: 'Steamed with spicy tomato chutney',
-      ),
-      ProductDraft(
-        name: 'Beef Tehari',
-        categoryId: catId('Meals'),
-        sku: 'MEL-01',
-        unitLabel: 'plate',
-        processingCostPaisa: 14500,
-        sellingPricePaisa: 26000,
-        initialStock: 35,
-        lowStockThreshold: 6,
-        notes: 'Homemade mustard oil recipe',
-      ),
-      ProductDraft(
-        name: 'Chocolate Brownie',
-        categoryId: catId('Desserts'),
-        sku: 'DST-01',
+        name: 'Chocolate Brownie Cake',
+        categoryId: catId('Cake'),
+        sku: 'CK-01',
         unitLabel: 'box',
         processingCostPaisa: 6500,
         sellingPricePaisa: 13000,
         initialStock: 30,
         lowStockThreshold: 5,
-        notes: 'Fudgy dark chocolate square',
+        notes: 'Fudgy dark chocolate cake box',
+      ),
+      ProductDraft(
+        name: 'Vanilla Sponge Slice',
+        categoryId: catId('Cake'),
+        sku: 'CK-02',
+        unitLabel: 'slice',
+        processingCostPaisa: 4500,
+        sellingPricePaisa: 9500,
+        initialStock: 24,
+        lowStockThreshold: 6,
       ),
       ProductDraft(
         name: 'Mango Achar (Sweet-Spicy)',
-        categoryId: catId('Pickles & Jars'),
-        sku: 'PKL-01',
+        categoryId: catId('Achar'),
+        sku: 'AC-01',
         unitLabel: 'jar',
         processingCostPaisa: 12000,
         sellingPricePaisa: 25000,
         initialStock: 20,
         lowStockThreshold: 4,
-        notes: '250g glass jar',
+        notes: '250g homemade glass jar',
       ),
       ProductDraft(
-        name: 'Cold Coffee',
-        categoryId: catId('Drinks'),
-        sku: 'DRK-01',
-        unitLabel: 'cup',
-        processingCostPaisa: 4000,
-        sellingPricePaisa: 10000,
-        initialStock: 50,
+        name: 'Garlic & Chili Achar',
+        categoryId: catId('Achar'),
+        sku: 'AC-02',
+        unitLabel: 'jar',
+        processingCostPaisa: 10000,
+        sellingPricePaisa: 21000,
+        initialStock: 18,
+        lowStockThreshold: 4,
+      ),
+      ProductDraft(
+        name: 'Chicken Roll (Fried)',
+        categoryId: catId('Fried Items'),
+        sku: 'FR-01',
+        unitLabel: 'pcs',
+        processingCostPaisa: 3500,
+        sellingPricePaisa: 7000,
+        initialStock: 45,
         lowStockThreshold: 10,
       ),
       ProductDraft(
-        name: 'Chicken Pie',
-        categoryId: catId('Baked Goods'),
-        sku: 'BKD-01',
+        name: 'Crispy Chicken Fry',
+        categoryId: catId('Fried Items'),
+        sku: 'FR-02',
         unitLabel: 'pcs',
         processingCostPaisa: 5500,
         sellingPricePaisa: 11000,
-        initialStock: 28,
-        lowStockThreshold: 6,
+        initialStock: 35,
+        lowStockThreshold: 8,
       ),
     ];
 

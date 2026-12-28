@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
-import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/kitchen_models.dart';
@@ -26,8 +25,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final _nameCtrl = TextEditingController();
   final _skuCtrl = TextEditingController();
   final _unitCtrl = TextEditingController(text: 'pcs');
-  final _costCtrl = TextEditingController();
-  final _priceCtrl = TextEditingController();
   final _stockCtrl = TextEditingController(text: '0');
   final _thresholdCtrl = TextEditingController(text: '5');
   final _notesCtrl = TextEditingController();
@@ -50,8 +47,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _nameCtrl.text = p.name;
       _skuCtrl.text = p.sku;
       _unitCtrl.text = p.unitLabel;
-      _costCtrl.text = MoneyFormat.toInputString(p.processingCostPaisa);
-      _priceCtrl.text = MoneyFormat.toInputString(p.sellingPricePaisa);
       _stockCtrl.text = p.cachedStock.toString();
       _thresholdCtrl.text = p.lowStockThreshold.toString();
       _notesCtrl.text = p.notes;
@@ -67,16 +62,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _nameCtrl.dispose();
     _skuCtrl.dispose();
     _unitCtrl.dispose();
-    _costCtrl.dispose();
-    _priceCtrl.dispose();
     _stockCtrl.dispose();
     _thresholdCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
-
-  int get _previewCost => MoneyFormat.parseToPaisa(_costCtrl.text) ?? 0;
-  int get _previewPrice => MoneyFormat.parseToPaisa(_priceCtrl.text) ?? 0;
 
   Future<void> _pickImage(ImageSource source) async {
     setState(() => _pickingImage = true);
@@ -130,8 +120,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final costPaisa = MoneyFormat.parseToPaisa(_costCtrl.text) ?? 0;
-    final pricePaisa = MoneyFormat.parseToPaisa(_priceCtrl.text) ?? 0;
+    final costPaisa = widget.existing?.processingCostPaisa ?? 0;
+    final pricePaisa = widget.existing?.sellingPricePaisa ?? 0;
     final initStock = int.tryParse(_stockCtrl.text.trim()) ?? 0;
     final threshold = int.tryParse(_thresholdCtrl.text.trim()) ?? 5;
 
@@ -174,11 +164,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   @override
   Widget build(BuildContext context) {
     final repo = context.read<KitchenRepository>();
-    final unitProfit = _previewPrice - _previewCost;
-    final margin = MoneyFormat.marginPercent(
-      sellingPricePaisa: _previewPrice,
-      costPaisa: _previewCost,
-    );
     final hasLocalFile = !_removeImage &&
         _localImagePath != null &&
         _localImagePath!.isNotEmpty &&
@@ -281,62 +266,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            // Live Profit Preview Card
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: unitProfit >= 0 ? AppTheme.profitSoft : AppTheme.dangerSoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: (unitProfit >= 0 ? AppTheme.profit : AppTheme.danger)
-                      .withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        unitProfit >= 0 ? 'Unit Profit Preview' : 'Selling Below Cost!',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: unitProfit >= 0 ? AppTheme.profit : AppTheme.danger,
-                        ),
-                      ),
-                      Text(
-                        MoneyFormat.formatBdt(unitProfit, showPlus: true),
-                        style: AppTheme.tabularNumber.copyWith(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: unitProfit >= 0 ? AppTheme.profit : AppTheme.danger,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Text(
-                        'Margin',
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                      ),
-                      Text(
-                        MoneyFormat.formatPercent(margin),
-                        style: AppTheme.tabularNumber.copyWith(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: unitProfit >= 0 ? AppTheme.profit : AppTheme.danger,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
             TextFormField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
@@ -382,58 +311,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 50),
                     backgroundColor: AppTheme.surfaceMuted,
+                    foregroundColor: AppTheme.textPrimary,
                   ),
                   icon: const Icon(Icons.add_rounded),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _costCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Processing Cost (৳) *',
-                      hintText: 'e.g. 85',
-                    ),
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Required';
-                      if (MoneyFormat.parseToPaisa(v) == null) return 'Invalid ৳';
-                      return null;
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _priceCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Selling Price (৳) *',
-                      hintText: 'e.g. 160',
-                    ),
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Required';
-                      if (MoneyFormat.parseToPaisa(v) == null) return 'Invalid ৳';
-                      return null;
-                    },
-                  ),
-                ),
-              ],
-            ),
-            if (_isEditing) ...[
-              const SizedBox(height: 6),
-              const Text(
-                'Editing cost or price applies only to future sales; past daily profit stays locked.',
-                style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
-              ),
-            ],
             const SizedBox(height: 12),
             Row(
               children: [
@@ -453,7 +336,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(
                       labelText: 'SKU (optional)',
-                      hintText: 'e.g. SNK-01',
+                      hintText: 'e.g. CK-01',
                     ),
                   ),
                 ),
@@ -522,7 +405,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Show on Sell screen'),
+              title: const Text('Active product'),
               subtitle: const Text('Turn off to temporarily hide without deleting.'),
               value: _isActive,
               onChanged: (v) => setState(() => _isActive = v),

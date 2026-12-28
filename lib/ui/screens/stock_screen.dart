@@ -310,7 +310,13 @@ class _RestockAdjustTab extends StatelessWidget {
     BuildContext context,
   ) {
     return ActionChip(
-      label: Text('+$qty', style: AppTheme.tabularNumber.copyWith(fontWeight: FontWeight.w700)),
+      label: Text(
+        '+$qty',
+        style: AppTheme.tabularNumber.copyWith(
+          fontWeight: FontWeight.w700,
+          color: AppTheme.primaryDark,
+        ),
+      ),
       backgroundColor: AppTheme.primarySoft,
       side: BorderSide.none,
       onPressed: () async {

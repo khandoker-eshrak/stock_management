@@ -40,6 +40,7 @@ android {
                 storePassword = keystoreProperties.getProperty("storePassword")
                 enableV1Signing = true
                 enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
